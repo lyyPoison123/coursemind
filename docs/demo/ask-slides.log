@@ -1,0 +1,5 @@
+  · search_notes('绕 y 轴旋转易错提醒') → 1 条
+  · read_note('definite-integral') ✓
+  · read_attachment('att-f79f724c3e') 
+  · answer
+绕 y 轴旋转时的易错提醒是：圆盘半径是 x = g(y)，而不是 f(x)。正确做法是先看旋转轴，再确定半径，变量应跟着旋转轴走。此点在课件 [att-f79f724c3e slide 5] 中明确指出，并配有口诀‘先看旋转轴，再写半径；变量跟着旋转轴走’以帮助记忆。

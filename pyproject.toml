@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coursemind"
+version = "0.5.0"
+description = "A lightweight LLM-curated classroom knowledge base"
+requires-python = ">=3.11"
+
+[project.scripts]
+cm = "cm.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cm*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.setuptools.package-data]
+cm = ["web_assets/*"]

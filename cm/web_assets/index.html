@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>课堂知识库 · coursemind</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23245c44'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='Georgia,serif' font-size='32' fill='%23fffdf8'%3Ecm%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/katex/katex.min.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">cm</div>
+        <div>
+          <div class="eyebrow">COURSEMIND · LOCAL STUDY BASE</div>
+          <h1>课堂知识库</h1>
+        </div>
+      </div>
+      <div class="stats" id="stats" aria-label="知识库统计"></div>
+    </header>
+
+    <nav class="tabs" id="tabs" aria-label="主菜单">
+      <button class="tab active" data-tab="notes">知识卡片</button>
+      <button class="tab" data-tab="sources">讲次与课件</button>
+      <button class="tab" data-tab="ask">问知识库</button>
+    </nav>
+
+    <main>
+      <!-- 知识卡片 -->
+      <section class="panel active" id="panel-notes">
+        <div class="section-head">
+          <div>
+            <h2>知识卡片</h2>
+            <p class="sub">LLM 每次读完新讲次后改写、合并、连接出来的活知识。点一张卡看它的证据。</p>
+          </div>
+          <button class="btn ghost small" id="refresh-btn">刷新</button>
+        </div>
+        <div id="notes-grid" class="note-grid"></div>
+        <div id="notes-empty" class="empty hidden">
+          <div class="empty-title">还没有知识卡片</div>
+          <div>去「讲次与课件」导入一节逐字稿；也可以先挂好 PPT / PDF。</div>
+        </div>
+
+        <div class="lower-grid">
+          <div class="soft-panel">
+            <div class="soft-head">
+              <h3>仍待解决</h3>
+              <span class="count-pill" id="question-count">0</span>
+            </div>
+            <div id="questions-list" class="small-list"></div>
+          </div>
+          <div class="soft-panel">
+            <div class="soft-head">
+              <h3>最近改动</h3>
+              <span class="count-pill" id="patch-count">0</span>
+            </div>
+            <div id="recent-list" class="small-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 讲次与课件 -->
+      <section class="panel" id="panel-sources">
+        <div class="section-head">
+          <div>
+            <h2>讲次与课件</h2>
+            <p class="sub">一份讲次是一节录好的课。课件挂在讲次下，点「开始整理」时 LLM 会同时读课件和逐字稿。</p>
+          </div>
+          <button class="btn secondary" id="import-btn">＋ 导入讲次 .md</button>
+        </div>
+        <div id="sources-list" class="source-list"></div>
+        <div id="sources-empty" class="empty hidden">
+          <div class="empty-title">还没有讲次</div>
+          <div>点右上角导入一个已转写的 <code>.md</code> 讲次（格式见 README）。</div>
+        </div>
+        <p class="tiny muted">支持课件：PPTX · PDF · DOCX · TXT · MD。扫描版 PDF / 图片的 OCR 暂未接入。</p>
+      </section>
+
+      <!-- 问知识库 -->
+      <section class="panel" id="panel-ask">
+        <div class="section-head">
+          <div>
+            <h2>问知识库</h2>
+            <p class="sub">助手只会根据已经整合过的卡片和原文回答，并把没有覆盖到的问题记下来。</p>
+          </div>
+        </div>
+        <div id="chat-list" class="chat-list"></div>
+        <div class="suggestions" id="suggestions">
+          <button class="suggestion" data-q="圆盘法是怎么用定积分求旋转体体积的？">圆盘法是怎么用定积分求旋转体体积的？</button>
+          <button class="suggestion" data-q="课件里关于绕 y 轴旋转的易错提醒是什么？">课件里关于绕 y 轴旋转的易错提醒是什么？</button>
+          <button class="suggestion" data-q="旋转体侧面积怎么求？">旋转体侧面积怎么求？</button>
+        </div>
+        <form id="ask-form" class="ask-form">
+          <textarea id="ask-input" rows="2" placeholder="问一个关于课堂内容的问题……" aria-label="向知识库提问"></textarea>
+          <button class="btn primary" type="submit">提问</button>
+        </form>
+        <p class="tiny muted">首次提问会加载本地模型，可能要等一会儿。回答中的引用可以点开对应卡片。</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="footer-model">本地运行 · 数据留在本机</span>
+      <span id="footer-root"></span>
+    </footer>
+  </div>
+
+  <!-- 卡片详情侧边抽屉 -->
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="知识卡片详情">
+    <div class="drawer-head">
+      <div class="eyebrow">KNOWLEDGE CARD</div>
+      <button class="icon-btn" id="drawer-close" aria-label="关闭">×</button>
+    </div>
+    <div id="drawer-body"></div>
+  </aside>
+
+  <!-- 改动预览模态 -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">REVIEW BEFORE APPLY</div>
+          <h3 id="modal-title">待确认的改动</h3>
+        </div>
+        <button class="icon-btn" id="modal-close" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-summary" id="modal-summary"></p>
+      <pre id="modal-diff" class="diff-box"></pre>
+      <div class="modal-actions">
+        <div class="hint" id="modal-hint">应用后这次改动会记入知识库并可撤销。</div>
+        <div class="modal-buttons">
+          <button class="btn ghost" id="modal-discard">放弃</button>
+          <button class="btn primary" id="modal-apply">应用改动</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 附件文字预览模态 -->
+  <div class="modal-backdrop" id="text-backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="text-title">
+      <div class="modal-head">
+        <div>
+          <div class="eyebrow">COURSEWARE TEXT</div>
+          <h3 id="text-title">附件文字</h3>
+        </div>
+        <button class="icon-btn" id="text-close" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-summary" id="text-summary"></p>
+      <div id="text-body" class="text-preview"></div>
+      <div class="modal-actions">
+        <div class="hint">这是交给 LLM 的文字提取结果（按页 / 幻灯片定位）。</div>
+        <div class="modal-buttons">
+          <button class="btn ghost" id="text-close-btn">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="busy" id="busy" aria-live="polite">
+    <div class="busy-card">
+      <div class="spinner"></div>
+      <div id="busy-text">正在加载…</div>
+      <div class="tiny muted">本地模型思考需要一点时间，请保持这个页面打开。</div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/static/katex/katex.min.js"></script>
+  <script src="/static/katex/contrib/auto-render.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

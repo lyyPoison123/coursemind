@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' file:; font-src file:; img-src data: file:; script-src 'unsafe-inline' file:;">
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; }
+  html { overflow: hidden; }
+  body {
+    color: #1e2a23;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    font-size: 14.5px;
+    line-height: 1.78;
+    -webkit-font-smoothing: antialiased;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+  }
+  #content { padding: 0; margin: 0; }
+  #content > :first-child { margin-top: 0; }
+  #content > :last-child { margin-bottom: 0; }
+  p { margin: 8px 0; }
+  h1, h2, h3, h4 {
+    font-family: "Songti SC", "STSong", "Iowan Old Style", Georgia, serif;
+    font-weight: 600;
+    line-height: 1.4;
+    margin: 18px 0 7px;
+    color: #1e2a23;
+  }
+  h1 { font-size: 1.65em; }
+  h2 { font-size: 1.36em; }
+  h3 { font-size: 1.16em; }
+  h4 { font-size: 1.04em; }
+  ul, ol { margin: 5px 0 9px; padding-left: 1.35em; }
+  li { margin: 3px 0; padding-left: 2px; }
+  li::marker { color: #8a958c; }
+  blockquote {
+    margin: 10px 0; padding: 3px 12px; color: #55645a;
+    border-left: 3px solid #c9dacd; background: #f6f8f3;
+    border-radius: 0 7px 7px 0;
+  }
+  code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em; background: #f1f1e9;
+    padding: 1px 5px; border-radius: 5px;
+  }
+  pre { margin: 9px 0; padding: 11px 13px; background: #f3f3eb; border-radius: 9px; overflow-x: auto; }
+  pre code { background: transparent; padding: 0; white-space: pre; }
+  hr { border: 0; border-top: 1px solid #e2e5dc; margin: 15px 0; }
+  strong { font-weight: 650; }
+  .wikilink { color: #245c44; }
+  .mathblock {
+    margin: 8px 0; padding: 6px 10px;
+    background: #f6f6ef; border-radius: 9px;
+    overflow-x: auto; overflow-y: hidden;
+  }
+  .mathblock .katex-display { margin: 0.35em 0; }
+  .katex-display { margin: 0.55em 0; overflow-x: auto; overflow-y: hidden; }
+  .katex { font-size: 1.05em; }
+  .katex-error { color: #9c4d43; }
+  .mathfail { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; color: #9c4d43; }
+</style>
+</head>
+<body>
+<div id="content"></div>
+<script>
+(function () {
+  "use strict";
+  var mathList = [];
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function katexFor(tex, display) {
+    try {
+      return katex.renderToString(tex, {
+        displayMode: !!display,
+        throwOnError: false,
+        strict: "ignore",
+        trust: false,
+        output: "htmlAndMathml"
+      });
+    } catch (e) {
+      return '<code class="mathfail">' + esc(tex) + "</code>";
+    }
+  }
+
+  function inlineFmt(s) {
+    s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, function (m, id, label) {
+      return '<span class="wikilink">' + (label || id) + "</span>";
+    });
+    return s;
+  }
+
+  // Escape first, then do a deliberately tiny, non-HTML Markdown subset.
+  // Math is extracted BEFORE Markdown escaping so underscores in TeX are safe.
+  function renderMarkdown(source) {
+    mathList = [];
+    var raw = String(source == null ? "" : source).replace(/\r\n/g, "\n");
+
+    raw = raw.replace(/\$\$([\s\S]*?)\$\$/g, function (m, tex) {
+      mathList.push({ tex: tex, display: true });
+      return "\n@@CMD" + (mathList.length - 1) + "@@\n";
+    });
+    raw = raw.replace(/\\\[([\s\S]*?)\\\]/g, function (m, tex) {
+      mathList.push({ tex: tex, display: true });
+      return "\n@@CMD" + (mathList.length - 1) + "@@\n";
+    });
+    raw = raw.replace(/\\\(([\s\S]*?)\\\)/g, function (m, tex) {
+      mathList.push({ tex: tex, display: false });
+      return "@@CMI" + (mathList.length - 1) + "@@";
+    });
+    raw = raw.replace(/(^|[^\\])\$([^$\n]+?)\$/g, function (m, pre, tex) {
+      mathList.push({ tex: tex, display: false });
+      return pre + "@@CMI" + (mathList.length - 1) + "@@";
+    });
+
+    var text = esc(raw);
+    var lines = text.split("\n");
+    var out = [];
+    var para = [];
+    var listType = null;
+    var inCode = false;
+    var code = [];
+
+    function flushPara() {
+      if (para.length) {
+        out.push("<p>" + inlineFmt(para.join(" ")) + "</p>");
+        para = [];
+      }
+    }
+    function closeList() {
+      if (listType) {
+        out.push("</" + listType + ">");
+        listType = null;
+      }
+    }
+    function openList(type) {
+      if (listType !== type) {
+        closeList();
+        listType = type;
+        out.push("<" + type + ">");
+      }
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].replace(/[ \t]+$/, "");
+      var t = line.trim();
+      if (inCode) {
+        if (t.indexOf("```") === 0) {
+          out.push("<pre><code>" + code.join("\n") + "</code></pre>");
+          code = [];
+          inCode = false;
+        } else {
+          code.push(line);
+        }
+        continue;
+      }
+      if (t.indexOf("```") === 0) {
+        flushPara(); closeList(); inCode = true; code = [];
+        continue;
+      }
+      if (!t) { flushPara(); closeList(); continue; }
+
+      var dm = t.match(/^@@CMD(\d+)@@$/);
+      if (dm) {
+        flushPara(); closeList();
+        out.push('<div class="mathblock">' + katexFor(mathList[parseInt(dm[1], 10)].tex, true) + "</div>");
+        continue;
+      }
+      var hm = t.match(/^(#{1,4})\s+(.*)$/);
+      if (hm) {
+        flushPara(); closeList();
+        var level = hm[1].length;
+        out.push("<h" + level + ">" + inlineFmt(hm[2]) + "</h" + level + ">");
+        continue;
+      }
+      if (/^[-*]\s+/.test(t)) {
+        flushPara(); openList("ul");
+        out.push("<li>" + inlineFmt(t.replace(/^[-*]\s+/, "")) + "</li>");
+        continue;
+      }
+      if (/^\d+\.\s+/.test(t)) {
+        flushPara(); openList("ol");
+        out.push("<li>" + inlineFmt(t.replace(/^\d+\.\s+/, "")) + "</li>");
+        continue;
+      }
+      if (t.indexOf("&gt; ") === 0) {
+        flushPara(); closeList();
+        out.push("<blockquote>" + inlineFmt(t.slice(5)) + "</blockquote>");
+        continue;
+      }
+      if (t === "---") {
+        flushPara(); closeList(); out.push("<hr>");
+        continue;
+      }
+      if (listType) closeList();
+      para.push(t);
+    }
+    flushPara(); closeList();
+    if (inCode) out.push("<pre><code>" + code.join("\n") + "</code></pre>");
+
+    var html = out.join("\n");
+    html = html.replace(/@@CMI(\d+)@@/g, function (m, i) {
+      var mt = mathList[parseInt(i, 10)];
+      return katexFor(mt.tex, false);
+    });
+    return html;
+  }
+
+  function postSize() {
+    try {
+      var h = Math.ceil(document.getElementById("content").getBoundingClientRect().height);
+      window.webkit.messageHandlers.cmSize.postMessage(h);
+    } catch (e) { /* not in WKWebView / very early */ }
+  }
+
+  window.cmRender = function (markdown, fontSize) {
+    var content = document.getElementById("content");
+    if (fontSize) content.style.fontSize = fontSize + "px";
+    content.innerHTML = renderMarkdown(markdown);
+    window.requestAnimationFrame(postSize);
+    window.setTimeout(postSize, 80);
+    window.setTimeout(postSize, 350);
+  };
+
+  window.addEventListener("load", function () {
+    postSize();
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { postSize(); }).observe(document.getElementById("content"));
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(postSize);
+    }
+  });
+})();
+</script>
+</body>
+</html>

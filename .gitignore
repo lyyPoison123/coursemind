@@ -1,0 +1,35 @@
+# local environments, models and build artefacts (large / machine specific)
+.venv/
+models/
+.hf_home/
+.tmp/
+.build/
+*.app/
+app/AppIcon.iconset/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# generated local state of the demo / native app
+.cm/
+demo/.cm/
+demo/notes/
+demo/sources/
+demo/attachments/
+demo/map.md
+demo/questions.md
+demo/changelog.md
+demo/*.log
+.DS_Store
+
+# secrets — API keys are only ever read from the environment
+.env
+.env.*
+*.key
+*.pem
+*.p12
+secrets*
+课堂知识库.app/
