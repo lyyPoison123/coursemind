@@ -16,4 +16,5 @@ enum LaunchOptions {
     static let openAttachmentTextId = value("--attachment-text")
     static let previewSourceId = value("--preview-source")
     static let askQuestion = value("--ask")
+    static let transcriptionSetupPath = value("--transcription-setup")
 }

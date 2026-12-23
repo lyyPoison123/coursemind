@@ -14,3 +14,8 @@ max_tool_calls = 8
 top_k = 6
 max_lecture_chars = 14000
 max_attachment_chars = 8000
+
+[asr]
+provider = "qwen3-asr"
+model = "../models/Qwen3-ASR-0.6B"
+language = "Chinese"

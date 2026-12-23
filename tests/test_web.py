@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -88,6 +89,51 @@ def test_web_api_host_origin_and_content_type_guards(store, source_id, seeded, c
             raise AssertionError("expected 403")
         except urllib.error.HTTPError as e:
             assert e.code == 403
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_web_api_transcribe_uses_local_path(monkeypatch, store, source_id, seeded, cfg, tmp_path):
+    audio = tmp_path / "lecture-16 录音.m4a"
+    audio.write_bytes(b"fake-audio")
+    seen = {}
+
+    def fake_transcribe(store_, cfg_, path, **kwargs):
+        seen["path"] = str(path)
+        seen["title"] = kwargs.get("title")
+        seen["language"] = kwargs.get("language")
+        return {
+            "source_id": "lecture-16", "status": "new", "title": kwargs.get("title") or "lecture-16",
+            "course": kwargs.get("course") or "未分类", "date": kwargs.get("date") or "2026-12-23",
+            "language": "Chinese", "duration_sec": 42.0, "model": "test-asr",
+            "transcript_path": "inbox/lecture-16.md", "line_count": 3, "truncated": False,
+        }
+
+    monkeypatch.setattr("cm.web.transcribe_to_source", fake_transcribe)
+    srv = make_server(cfg, "127.0.0.1", 0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        body = json.dumps({"path": str(audio), "title": "第16讲 录音", "course": "高等数学", "date": "2026-12-23"}).encode()
+        req = urllib.request.Request(base + "/api/transcribe", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            out = json.loads(r.read().decode())
+        assert out["ok"] and out["source_id"] == "lecture-16"
+        assert seen["path"] == str(audio.resolve())
+        assert seen["title"] == "第16讲 录音" and seen["language"] is None
+
+        bad = json.dumps({"path": str(tmp_path / "notes.txt")}).encode()
+        req = urllib.request.Request(base + "/api/transcribe", data=bad, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            raise AssertionError("expected 400")
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
     finally:
         srv.shutdown()
         srv.server_close()

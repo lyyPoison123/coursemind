@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "coursemind"
-version = "0.5.0"
+version = "0.6.0"
 description = "A lightweight LLM-curated classroom knowledge base"
 requires-python = ">=3.11"
 
@@ -21,3 +21,6 @@ addopts = "-q"
 
 [tool.setuptools.package-data]
 cm = ["web_assets/*"]
+
+[project.optional-dependencies]
+asr = ["mlx-qwen3-asr>=0.4.4", "imageio-ffmpeg>=0.6"]

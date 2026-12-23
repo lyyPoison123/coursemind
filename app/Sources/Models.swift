@@ -206,6 +206,21 @@ struct ImportResponse: Decodable {
     let status: String?
 }
 
+struct TranscribeResponse: Decodable {
+    let ok: Bool?
+    let sourceId: String?
+    let status: String?
+    let title: String?
+    let course: String?
+    let date: String?
+    let language: String?
+    let durationSec: Double?
+    let model: String?
+    let transcriptPath: String?
+    let lineCount: Int?
+    let truncated: Bool?
+}
+
 struct AttachSummary: Decodable {
     let id: String
     let filename: String
@@ -258,4 +273,12 @@ struct AttachmentSheetItem: Identifiable {
     let title: String
     let summary: String
     let blocks: [AttachmentBlock]
+}
+
+struct TranscriptionSetupItem: Identifiable {
+    let id = UUID()
+    let url: URL
+    let defaultTitle: String
+    let defaultCourse: String
+    let defaultDate: String
 }

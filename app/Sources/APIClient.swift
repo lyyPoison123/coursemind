@@ -134,6 +134,15 @@ final class APIClient {
         return try await upload("api/import", query: query, data: data, timeout: 120)
     }
 
+    func transcribe(fileURL: URL, title: String, course: String, date: String) async throws -> TranscribeResponse {
+        try await postJSON("api/transcribe", body: [
+            "path": fileURL.path,
+            "title": title,
+            "course": course,
+            "date": date,
+        ], timeout: 7200)
+    }
+
     func preview(sourceId: String) async throws -> SyncPreviewResponse {
         try await postJSON("api/sync/preview", body: ["source_id": sourceId])
     }

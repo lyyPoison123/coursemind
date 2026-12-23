@@ -25,6 +25,7 @@ final class AppState: ObservableObject {
     @Published var noteSheet: NoteSheetItem?
     @Published var preview: PreviewItem?
     @Published var attachmentSheet: AttachmentSheetItem?
+    @Published var transcriptionSetup: TranscriptionSetupItem?
     @Published var chat: [ChatMessage] = []
     @Published var isAsking = false
 
@@ -149,6 +150,52 @@ final class AppState: ObservableObject {
         showToast("已上传 \(ok) 个附件" + (ownerType == "source" ? "，讲次已变为待整合。" : "。"))
     }
 
+    func presentTranscriptionSetup(for url: URL) {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? Date()
+        let course = state?.sources.first(where: { !$0.course.isEmpty })?.course ?? "未分类"
+        transcriptionSetup = TranscriptionSetupItem(
+            url: url,
+            defaultTitle: url.deletingPathExtension().lastPathComponent,
+            defaultCourse: course,
+            defaultDate: formatter.string(from: modified)
+        )
+    }
+
+    func pickRecording() {
+        let urls = FilePanels.pick(
+            types: FilePanels.recordingTypes,
+            multiple: false,
+            message: "选择课堂录音（WAV / M4A / MP3 / FLAC / MP4 / MOV…）"
+        )
+        guard let url = urls.first else { return }
+        presentTranscriptionSetup(for: url)
+    }
+
+    func startTranscription(url: URL, title: String, course: String, date: String) async {
+        busyMessage = "正在本地转写录音…\n需要几分钟；首次使用会下载 Qwen3-ASR 模型。请保持此窗口打开。"
+        defer { busyMessage = nil }
+        do {
+            let res = try await api.transcribe(
+                fileURL: url,
+                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                course: course.trimmingCharacters(in: .whitespacesAndNewlines),
+                date: date.trimmingCharacters(in: .whitespacesAndNewlines)
+            )
+            await refresh()
+            tab = .sources
+            if res.truncated == true {
+                showToast("转写完成，但部分分段达到长度上限，可能不完整。", error: true)
+            } else {
+                showToast("转写完成：\(res.title ?? res.sourceId ?? url.lastPathComponent) · \(res.lineCount ?? 0) 个时间锚点")
+            }
+        } catch {
+            showToast("录音转写失败：\(error.localizedDescription)", error: true)
+        }
+    }
+
     func pickLectures() {
         let urls = FilePanels.pick(
             types: FilePanels.transcriptTypes,
@@ -257,6 +304,14 @@ enum FilePanels {
     static var coursewareTypes: [UTType] {
         var types: [UTType] = [.pdf, .plainText]
         for ext in ["pptx", "docx", "md", "markdown", "txt"] {
+            if let t = UTType(filenameExtension: ext) { types.append(t) }
+        }
+        return types
+    }
+
+    static var recordingTypes: [UTType] {
+        var types: [UTType] = [.audio, .movie]
+        for ext in ["wav", "m4a", "mp3", "aac", "flac", "ogg", "opus", "aiff", "aif", "caf", "mp4", "mov", "m4v", "webm"] {
             if let t = UTType(filenameExtension: ext) { types.append(t) }
         }
         return types

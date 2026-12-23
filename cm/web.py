@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import re
+import sys
 import tempfile
 import time
 import uuid
@@ -20,6 +21,7 @@ from .ops import PatchError, commit_ops
 from .review import render_review
 from .sources import SourceError, import_source_file
 from .store import Store
+from .transcribe import AUDIO_EXTENSIONS, TranscriptionError, transcribe_to_source
 from .vault import write_views
 
 
@@ -357,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._api_attach(qs)
             if path == "/api/import":
                 return self._api_import(qs)
+            if path == "/api/transcribe":
+                return self._api_transcribe()
             if path == "/api/sync/preview":
                 return self._api_sync_preview()
             if path == "/api/sync/apply":
@@ -443,6 +447,56 @@ class Handler(BaseHTTPRequestHandler):
             except SourceError as e:
                 return self._json({"ok": False, "error": str(e)}, 400)
             return self._json({"ok": True, "source_id": sid, "status": status})
+        finally:
+            store.close()
+
+    def _api_transcribe(self):
+        """Local file path → Qwen3-ASR → timestamped inbox .md → pending source.
+
+        The native app picks the file with NSOpenPanel and sends its path on
+        loopback. This is intentionally path-based (not multipart): a 2-hour
+        lecture can exceed the 100 MB upload cap and need not be copied again.
+        Host/Origin/Content-Type guards protect this from cross-site browsers.
+        """
+        app = self.app
+        try:
+            body = self._read_json()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        raw = str(body.get("path") or "").strip()
+        if not raw:
+            return self._json({"ok": False, "error": "缺少录音文件路径"}, 400)
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = (app.cfg.root / path).resolve()
+        if path.suffix.lower() not in AUDIO_EXTENSIONS:
+            return self._json({"ok": False, "error": "不支持的录音格式：需要 wav / m4a / mp3 / flac / mp4 等"}, 400)
+        if not path.is_file():
+            return self._json({"ok": False, "error": f"找不到录音文件：{path.name}"}, 400)
+
+        def progress(e: dict) -> None:
+            if e.get("event") == "chunk_completed":
+                try:
+                    pct = int(float(e.get("progress", 0)) * 100)
+                    print(f"[transcribe] {path.name} {pct}%", file=sys.stderr, flush=True)
+                except Exception:
+                    pass
+
+        store = app.open_store()
+        try:
+            try:
+                out = transcribe_to_source(
+                    store, app.cfg, path,
+                    title=body.get("title") or None,
+                    course=body.get("course") or None,
+                    date_str=body.get("date") or None,
+                    source_id=body.get("source_id") or None,
+                    language=body.get("language") or None,
+                    on_progress=progress,
+                )
+            except (TranscriptionError, SourceError, OSError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            return self._json({"ok": True, **out})
         finally:
             store.close()
 

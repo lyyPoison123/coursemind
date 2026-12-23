@@ -105,18 +105,22 @@ struct SourcesView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("讲次与课件")
                             .font(.system(size: 27, weight: .semibold, design: .serif))
-                        Text("一份讲次是一节录好的课。课件挂在讲次下，点「开始整理」时 LLM 会同时读课件和逐字稿。")
+                        Text("导入课堂录音或已转写的 .md；课件挂在讲次下，点「开始整理」时 LLM 会同时读课件和逐字稿。")
                             .font(.system(size: 13.5))
                             .foregroundColor(.cmMuted)
                     }
                     Spacer()
-                    Button("＋ 导入讲次 .md") { app.pickLectures() }
-                        .buttonStyle(CMSecondaryButtonStyle())
+                    HStack(spacing: 8) {
+                        Button("＋ 导入录音") { app.pickRecording() }
+                            .buttonStyle(CMPrimaryButtonStyle())
+                        Button("＋ 导入讲次 .md") { app.pickLectures() }
+                            .buttonStyle(CMSecondaryButtonStyle())
+                    }
                 }
 
                 if let sources = app.state?.sources {
                     if sources.isEmpty {
-                        EmptyHint(title: "还没有讲次", detail: "点右上角导入一个已转写的 .md 讲次（格式见 README）。")
+                        EmptyHint(title: "还没有讲次", detail: "点右上角导入课堂录音自动转写，或导入一个带时间戳的 .md 讲次。")
                     } else {
                         VStack(spacing: 13) {
                             ForEach(sources) { source in
@@ -126,7 +130,7 @@ struct SourcesView: View {
                     }
                 }
 
-                Text("支持课件：PPTX · PDF · DOCX · TXT · MD。扫描版 PDF / 图片的 OCR 暂未接入。")
+                Text("录音转写：本地 Qwen3-ASR（MLX）· 支持 WAV / M4A / MP3 / FLAC / MP4 / MOV · 课件支持 PPTX / PDF / DOCX / TXT / MD · 扫描版 PDF 暂未接 OCR。")
                     .font(.system(size: 11.5))
                     .foregroundColor(.cmMuted)
                     .padding(.top, 4)

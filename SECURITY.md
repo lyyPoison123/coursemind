@@ -22,10 +22,10 @@ public issue.
   **do not port-forward it or put it behind a public reverse proxy** without
   adding authentication and TLS yourself.
 - The app stores data locally under the project directory (`demo/`): SQLite,
-  Markdown views, attachments, and generated audio (when integrated). No
-  telemetry or analytics are sent anywhere. If you configure a remote
-  OpenAI-compatible model, transcript/courseware text goes to that endpoint
-  you configured; that is explicit user configuration.
+  Markdown views and attachments. No telemetry or analytics are sent
+  anywhere. If you configure a remote OpenAI-compatible model,
+  transcript/courseware text goes to that endpoint you configured; that is
+  explicit user configuration.
 
 ## Files and input
 
@@ -39,6 +39,14 @@ public issue.
   crash the app or consume resources, so only open files you trust and keep
   dependencies up to date.
 - Images and scanned PDFs are not OCRed.
+- Recording import (`cm transcribe` / `POST /api/transcribe`) runs Qwen3-ASR
+  locally through MLX. The native app sends the **path** of the file you picked
+  with NSOpenPanel to the loopback service (not the audio bytes); the endpoint
+  requires the same Host/Origin/JSON guards and a known media extension. The
+  original recording is not copied into the knowledge base — only its
+  generated timestamped transcript is stored in `inbox/` and `sources/`. Audio
+  decoding invokes local ffmpeg (or macOS afconvert); a malformed media file
+  could crash the decoder, so use recordings you trust.
 - Generated/local state (`.cm/`, `demo/.cm/`, `demo/notes/`, `demo/sources/`,
   `demo/attachments/`, `.venv/`, `models/`, `.build/`, `*.app/`, `.env`) is
   git-ignored. The built app's Info.plist contains a machine-specific project
@@ -59,6 +67,12 @@ public issue.
 - Prompt injection is still possible in content: a malicious transcript or
   slide could instruct the model to write wrong/biased notes. Review the
   diff before applying, keep backups, and don't record secrets in class.
+
+- Audio transcription runs fully on the local machine after the model is
+  downloaded; ASR text is stored as an ordinary source and still passes
+  through the same evidence checks before it can change notes. Speaker
+  diarization is not enabled. You are responsible for consent and privacy
+  when recording a class and for deleting raw recordings you no longer need.
 
 ## Not included / not protected
 

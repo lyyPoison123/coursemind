@@ -271,6 +271,9 @@ struct RootView: View {
             if let id = LaunchOptions.openAttachmentTextId { await app.openAttachmentText(id) }
             if let q = LaunchOptions.askQuestion { await app.ask(q) }
             if let sid = LaunchOptions.previewSourceId { await app.startPreview(sourceId: sid) }
+            if let path = LaunchOptions.transcriptionSetupPath {
+                app.presentTranscriptionSetup(for: URL(fileURLWithPath: path))
+            }
             scheduleSnapshotIfRequested()
         }
         .sheet(item: $app.noteSheet) { item in
@@ -281,6 +284,9 @@ struct RootView: View {
         }
         .sheet(item: $app.attachmentSheet) { item in
             AttachmentTextSheet(item: item).environmentObject(app)
+        }
+        .sheet(item: $app.transcriptionSetup) { item in
+            TranscriptionSheet(item: item).environmentObject(app)
         }
     }
 }

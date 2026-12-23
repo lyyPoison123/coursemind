@@ -15,6 +15,7 @@ from .llm import LLMError, get_llm
 from .ops import PatchError, commit_ops, undo_last
 from .review import render_review
 from .sources import SourceError, fmt_ms, import_source_file
+from .transcribe import TranscriptionError, transcribe_to_source
 from .store import Store
 from .vault import render_note, render_questions, write_views
 
@@ -191,6 +192,48 @@ def cmd_ask(args: argparse.Namespace, cfg_path: str | None) -> int:
     if out.added_questions:
         write_views(cfg, store)
         print("\n（已把知识库未覆盖的问题记入 questions）")
+    return 0
+
+
+def cmd_transcribe(args: argparse.Namespace, cfg_path: str | None) -> int:
+    cfg, store = _open(cfg_path)
+    if cfg.asr_provider != "qwen3-asr":
+        print(f"✗ 不支持的 asr.provider：{cfg.asr_provider!r}（目前支持 qwen3-asr）", file=sys.stderr)
+        store.close()
+        return 1
+
+    def progress(e: dict) -> None:
+        if e.get("event") == "chunk_completed":
+            pct = int(float(e.get("progress", 0)) * 100)
+            done = float(e.get("processed_audio_sec", 0) or 0)
+            total = float(e.get("audio_duration_sec", 0) or 0)
+            print(f"  转写 {pct:3d}%  ({done:.0f}/{total:.0f} 秒)", file=sys.stderr, flush=True)
+
+    path = Path(args.audio).expanduser()
+    print(f"正在用本地 Qwen3-ASR 转写 {path.name}…", file=sys.stderr)
+    print("  首次使用会下载模型；之后只在本机运行。", file=sys.stderr)
+    try:
+        out = transcribe_to_source(
+            store, cfg, path,
+            title=args.title, course=args.course, date_str=args.date,
+            source_id=args.source_id, model=args.model, language=args.language,
+            on_progress=progress,
+        )
+    except (TranscriptionError, SourceError, OSError) as e:
+        print(f"✗ 录音转写失败：{e}", file=sys.stderr)
+        store.close()
+        return 1
+
+    cfg_s = str(cfg.config_path)
+    print(f"✓ 转写完成：{out['source_id']} · {out['title']}")
+    print(f"  讲次：{out['course']} · {out['date']} · {out['line_count']} 个时间锚点 · "
+          f"{out['duration_sec'] / 60:.1f} 分钟 · {out['language'] or '未知语言'}")
+    print(f"  逐字稿：{out['transcript_path']}（已导入为待整合讲次）")
+    if out.get("truncated"):
+        print("  ⚠ 有些分段达到输出上限，转写可能不完整。", file=sys.stderr)
+    print(f"  继续：.venv/bin/cm --config {cfg_s} attach {out['source_id']} 课件.pptx")
+    print(f"        .venv/bin/cm --config {cfg_s} sync --review")
+    store.close()
     return 0
 
 
@@ -436,6 +479,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("reindex", help="从 notes 重建 FTS 与视图文件")
     s.set_defaults(func=cmd_reindex)
+
+    s = sub.add_parser("transcribe", help="用本地 Qwen3-ASR 把录音 / 视频转成带时间戳的讲次 Markdown 并导入")
+    s.add_argument("audio", help="录音或视频文件（wav / m4a / mp3 / mp4 / mov…）")
+    s.add_argument("--title", default=None, help="讲次标题（默认：录音文件名）")
+    s.add_argument("--course", default=None, help="课程名（默认：未分类）")
+    s.add_argument("--date", default=None, help="日期（默认：今天）")
+    s.add_argument("--id", dest="source_id", default=None, help="source_id（默认按文件名生成）")
+    s.add_argument("--model", default=None, help="覆盖 asr.model（HF 模型名或本地目录）")
+    s.add_argument("--language", default=None, help="Chinese / English / auto（默认取配置）")
+    s.set_defaults(func=cmd_transcribe)
 
     s = sub.add_parser("app", help="打开原生 macOS 应用（课堂知识库.app）")
     s.set_defaults(func=cmd_app)

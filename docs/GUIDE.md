@@ -2,6 +2,56 @@
 
 这是 coursemind 的详细参考，补充 [README](../README.md) 中的简要说明：课件附件、整合流程、讲次格式、配置、命令行和代码结构。
 
+## 录音转文字（Qwen3-ASR）
+
+课堂录音可以直接在原生 app 里转写：**讲次与课件 → ＋ 导入录音**，选音频 / 视频，确认标题、课程与日期，然后点「开始转写」。转写完成后会生成 `inbox/<source_id>.md` 并立即导入为**待整合**讲次，接下来可以照常挂课件、点「开始整理」。
+
+命令行走同一条路径：
+
+```bash
+.venv/bin/cm --config demo/cm.toml transcribe path/to/课堂录音.m4a \
+  --title "第16讲 定积分的应用" --course "高等数学" --date 2026-12-23
+
+# 常用选项
+# --id lecture-16     指定 source_id（默认按文件名：第16讲 / lecture-16 → lecture-16）
+# --language English  指定语言（默认取 asr.language；auto = 自动识别）
+# --model PATH        覆盖 asr.model（Hugging Face 模型名或本地目录）
+```
+
+- 支持音频：WAV / M4A / MP3 / AAC / FLAC / OGG / Opus / AIFF / CAF；也支持 MP4 / MOV / M4V / WebM（要求有 ffmpeg）。
+- 依赖：`mlx-qwen3-asr`（Qwen3-ASR 的 MLX 实现，Apple Silicon + Metal）以及 `imageio-ffmpeg`（非 WAV 解码）。`pyproject.toml` 的 `asr` extra 会一起装好：
+  ```bash
+  .venv/bin/pip install -e '.[asr]'
+  ```
+  如果环境里没有 ffmpeg，macOS 自带的 `afconvert` 仍可处理常见的 M4A / MP3 / WAV。
+- 模型不随仓库分发。默认配置用 `Qwen/Qwen3-ASR-0.6B`（约 1.9 GB，Apache-2.0）；demo 配置指向 `models/Qwen3-ASR-0.6B`。可提前下载到本地：
+
+  ```bash
+  HF_ENDPOINT=https://hf-mirror.com HF_HOME="$PWD/.hf_home" HF_HUB_DISABLE_XET=1 \
+  .venv/bin/python - <<'PY'
+  from huggingface_hub import snapshot_download
+  snapshot_download("Qwen/Qwen3-ASR-0.6B", local_dir="models/Qwen3-ASR-0.6B")
+  PY
+  ```
+
+  若直接使用 Hugging Face 模型名，第一次转写会自动下载。模型稍大，0.6B 的 4-bit 量化版本可省内存，但本版未做默认配置。
+
+- 时间戳：Qwen3-ASR 会在低能量处把长录音切成约 30 秒的 chunk，每条 `[HH:MM:SS]` 记录这一段的开始时间，逐字稿直接进入现有证据定位流程。没有启用逐词 forced-aligner，也还没有说话人分离（上游可接 pyannote，但需要额外的模型授权和 HF token）。
+- 转写全程在本机进行，不走网络（首次拉模型除外）。原生 app 把用 NSOpenPanel 选中的**本地文件路径**发给回环服务 `/api/transcribe`；该接口也有 Host / Origin / JSON Content-Type 防护，只接受已知的媒体扩展名。转写在浏览器调试界面没有按钮。
+
+配置文件里对应的段落：
+
+```toml
+[asr]
+provider = "qwen3-asr"
+model = "../models/Qwen3-ASR-0.6B"   # 相对于 cm.toml 所在目录；也可写 HF 模型名
+language = "Chinese"                  # 留空 / "auto" = 自动识别
+```
+
+不带 `[asr]` 的旧配置也能用：默认 `provider=qwen3-asr`、`model=Qwen/Qwen3-ASR-0.6B`、`language=Chinese`。
+
+---
+
 ## 课件 / 附件
 
 ### 怎么用
@@ -122,7 +172,7 @@ date: 2026-12-29
 ```
 
 - `source_id` 建议用 ASCII 字母数字、`-`、`_`；逐字稿每行 `[HH:MM:SS]` 开头。
-- 当前**尚未接入真实录音 / 转写**。这个原型从「已有逐字稿的 Markdown」开始，下一步才是把 Earnote 导出或 FunASR/whisper 转写结果接成这个格式。示例讲次与模拟课件是假的数据。
+- 课堂录音可以用上文的 `cm transcribe` 在本机自动转写成这个格式；也可以手写，或从其他转写工具导出后整理成该格式。示例讲次与模拟课件是合成数据。
 - **SQLite 是当前主存**；`notes/*.md` 是自动生成的 Obsidian 视图（**目前单向**：手工改 `.md` 暂不回写，重新 `write_views` 会被覆盖）。附件原件仍单独存在 `attachments/`。
 
 ---
@@ -146,15 +196,20 @@ max_tool_calls = 8
 top_k = 6
 max_lecture_chars = 14000
 max_attachment_chars = 8000
+
+[asr]
+provider = "qwen3-asr"
+model = "../models/Qwen3-ASR-0.6B"
+language = "Chinese"
 ```
 
-三种 provider：
+三种 LLM provider：
 
 - **mlx**：`model` 是本地 MLX 模型目录；不联网。需要 `.venv` 里的 `mlx-lm`。
 - **ollama**：`provider = "ollama"`，`model = "qwen3:4b"`，`base_url = "http://127.0.0.1:11434/v1"`，走 OpenAI 兼容接口。
 - **openai**：任意 OpenAI 兼容服务；`base_url` 改为服务地址，环境变量名写在 `api_key_env`（默认 `CM_API_KEY`）。
 
-模型只在 `sync` / `ask` 时启动；没有常驻服务。MLX 在本机加载 Qwen3-4B 约 2 秒。
+LLM 只在 `sync` / `ask` 时启动；录音转写模型只在 `transcribe`（或原生 app 的「导入录音」）时启动。没有常驻模型服务。MLX 在本机加载 Qwen3-4B 约 2 秒。
 
 ### 从头建一个新知识库
 
@@ -172,8 +227,8 @@ max_attachment_chars = 8000
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -e . pytest mlx-lm python-pptx pypdf python-docx
-# 已下载：models/Qwen3-4B-Instruct-2507-4bit（约 2.1 GB）
+.venv/bin/pip install -e '.[asr]' pytest mlx-lm python-pptx pypdf python-docx
+# 已下载：models/Qwen3-4B-Instruct-2507-4bit（约 2.1 GB）和 models/Qwen3-ASR-0.6B（约 1.9 GB）
 ```
 
 重新下载模型（走 hf-mirror；HF_HOME 设到 workspace 里避免写 ~/.cache）：
@@ -194,6 +249,7 @@ EOF
 | 命令 | 作用 |
 | --- | --- |
 | `cm app` | 打开原生 macOS 应用（课堂知识库.app） |
+| `cm transcribe AUDIO [--title ...] [--course ...] [--date ...] [--id ...]` | 本机录音转写 → 带时间戳讲次 md → 待整合 |
 | `cm web [--port 8765] [--host 127.0.0.1] [--no-open]` | 启动本地后端 / 可选浏览器调试界面（原生应用内部会用它） |
 | `cm init [--force]` | 写配置、建空库、目录 |
 | `cm import FILES...` | 只导入讲次（不跑 Curator）；方便先 import 再 attach 课件 |
@@ -227,7 +283,8 @@ cm/
   review.py      给人类看的 diff
   vault.py       生成 notes/*.md、map.md、questions.md、changelog.md
   llm.py         provider：MLX / OpenAI-compatible + 容错 JSON 提取（修 LaTeX 反斜杠）
-  web.py         本地 HTTP 服务 + JSON API（state / note / attach / import / preview / apply / ask）
+  transcribe.py  录音转文字：Qwen3-ASR / 格式转换 / 时间戳 markdown
+  web.py         本地 HTTP 服务 + JSON API（state / note / attach / import / transcribe / preview / apply / ask）
   web_assets/    可选的浏览器调试界面（index.html + style.css + app.js）
 app/
   Sources/       SwiftUI 原生界面（CourseMindApp / AppState / NotesView / SourcesView / AskView / …）
@@ -238,7 +295,7 @@ app/
 scripts/
   reset_demo.py
   make_demo_slides.py
-tests/           23 个 pytest（含附件 / 迁移 / 引用纠正 / Web API / 安全边界）
+tests/           27 个 pytest（含附件 / 录音转写 / 迁移 / 引用纠正 / Web API / 安全边界）
 demo/            demo 知识库 + inbox 讲次 + courseware 模拟课件
 docs/demo/       实跑日志
 docs/screenshots/ 原生界面 + 旧浏览器调试界面的截图
@@ -247,7 +304,7 @@ docs/screenshots/ 原生界面 + 旧浏览器调试界面的截图
 运行测试：
 
 ```bash
-.venv/bin/python -m pytest -q   # 23 passed
+.venv/bin/python -m pytest -q   # 27 passed
 ```
 
 测试覆盖：解析、引文定位、view 生成、preview 不落地、校验失败回滚、版本冲突、证据必填、merge + alias + undo、Curator 工具回路、Assistant 工具回路、课件提取（PPTX/PDF）、附件证据校验、source_id→附件自动改路由、引用纠正、旧 evidence schema 迁移、本地 Web API（state / note / attach / attachment）。

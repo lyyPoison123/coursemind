@@ -24,6 +24,11 @@ max_tool_calls = 8
 top_k = 6
 max_lecture_chars = 14000
 max_attachment_chars = 8000
+
+[asr]
+provider = "qwen3-asr"     # local Qwen3-ASR via mlx-qwen3-asr (Apple Silicon)
+model = "Qwen/Qwen3-ASR-0.6B"
+language = "Chinese"       # empty string = auto-detect
 '''
 
 
@@ -46,6 +51,9 @@ class Config:
     top_k: int = 6
     max_lecture_chars: int = 14000
     max_attachment_chars: int = 8000
+    asr_provider: str = "qwen3-asr"
+    asr_model: str = "Qwen/Qwen3-ASR-0.6B"
+    asr_language: str = "Chinese"
 
     def resolve_model_path(self) -> Path:
         p = Path(self.model).expanduser()
@@ -72,6 +80,7 @@ def load_config(path: str | Path | None = None) -> Config:
     root = (cfg_path.parent / data.get("paths", {}).get("root", ".")).resolve()
     llm = data.get("llm", {})
     retrieval = data.get("retrieval", {})
+    asr = data.get("asr", {})
     return Config(
         config_path=cfg_path,
         root=root,
@@ -90,6 +99,9 @@ def load_config(path: str | Path | None = None) -> Config:
         top_k=int(retrieval.get("top_k", 6)),
         max_lecture_chars=int(retrieval.get("max_lecture_chars", 14000)),
         max_attachment_chars=int(retrieval.get("max_attachment_chars", 8000)),
+        asr_provider=str(asr.get("provider", "qwen3-asr")).lower(),
+        asr_model=str(asr.get("model", "Qwen/Qwen3-ASR-0.6B")),
+        asr_language=str(asr.get("language", "Chinese")),
     )
 
 
