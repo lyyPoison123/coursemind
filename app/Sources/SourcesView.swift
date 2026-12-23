@@ -30,6 +30,8 @@ struct SourceCardView: View {
                 }
                 Spacer(minLength: 10)
                 HStack(spacing: 7) {
+                    Button("逐字稿 / 随心记") { Task { await app.openSource(source.id) } }
+                        .buttonStyle(CMSecondaryButtonStyle(small: true))
                     Chip(text: source.isPending ? "待整合" : source.statusLabel,
                          bg: source.isPending ? .cmAmberBg : .cmMint,
                          fg: source.isPending ? .cmAmber : .cmGreen2)

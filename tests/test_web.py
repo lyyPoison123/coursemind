@@ -137,3 +137,38 @@ def test_web_api_transcribe_uses_local_path(monkeypatch, store, source_id, seede
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_web_api_source_detail_and_shuyinji(store, source_id, seeded, cfg):
+    (cfg.recordings_dir / f"{source_id}.wav").write_bytes(b"fake audio")
+    srv = make_server(cfg, "127.0.0.1", 0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        detail = _get(base + f"/api/source?id={source_id}")
+        src = detail["source"]
+        assert src["title"] == "第15讲 定积分的应用"
+        assert len(src["segments"]) == 6 and src["notes"] == []
+        assert src["audio_path"] == f"recordings/{source_id}.wav"
+
+        body = json.dumps({"source_id": source_id, "time_ms": 12000, "text": "我的课堂随笔"}).encode()
+        req = urllib.request.Request(base + "/api/source/note", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            added = json.loads(r.read().decode())
+        assert added["ok"] and added["note"]["text"] == "我的课堂随笔"
+        note_id = added["note"]["id"]
+        detail = _get(base + f"/api/source?id={source_id}")
+        assert detail["source"]["notes"][0]["time_ms"] == 12000
+
+        body = json.dumps({"id": note_id}).encode()
+        req = urllib.request.Request(base + "/api/source/note/delete", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            assert json.loads(r.read().decode())["deleted"] is True
+        assert _get(base + f"/api/source?id={source_id}")["source"]["notes"] == []
+    finally:
+        srv.shutdown()
+        srv.server_close()

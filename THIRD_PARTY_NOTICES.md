@@ -19,7 +19,7 @@ network request is made.
 | mlx-lm | MIT | local LLM inference on Apple Silicon |
 | Qwen3-4B-Instruct-2507-4bit | Apache-2.0 | model weights; **not** included in this repo, downloaded by the user |
 | mlx-qwen3-asr | Apache-2.0 | optional ASR runtime (Qwen3-ASR on Apple MLX); installed via `pip install -e '.[asr]'` |
-| Qwen3-ASR-0.6B | Apache-2.0 | ASR model weights; **not** included in this repo, downloaded by the user |
+| Qwen3-ASR-1.7B | Apache-2.0 | ASR model weights; **not** included in this repo, downloaded by the user |
 | imageio-ffmpeg | BSD-2-Clause | optional ffmpeg wrapper used to decode audio containers; its wheel bundles an FFmpeg build under that project's own license |
 | pypdf | BSD-3-Clause | PDF text extraction |
 | python-pptx | MIT | PPTX text extraction |

@@ -138,6 +138,16 @@ CREATE TABLE IF NOT EXISTS attachment_blocks (
     PRIMARY KEY (attachment_id, seq)
 );
 
+CREATE TABLE IF NOT EXISTS source_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    time_ms INTEGER NOT NULL DEFAULT 0,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_source_notes_source ON source_notes(source_id, time_ms);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     note_id UNINDEXED,
     title,
@@ -308,6 +318,28 @@ class Store:
             "SELECT seq, start_ms, end_ms, text FROM segments WHERE source_id = ? ORDER BY seq",
             (source_id,),
         )
+
+    # ---------- 随心记: personal timestamped notes attached to a lecture ----------
+    def list_source_notes(self, source_id: str) -> list[dict]:
+        return self.query(
+            "SELECT id, source_id, time_ms, text, created_at FROM source_notes "
+            "WHERE source_id = ? ORDER BY time_ms, id",
+            (source_id,),
+        )
+
+    def add_source_note(self, source_id: str, time_ms: int, text: str) -> dict:
+        cur = self.conn.execute(
+            "INSERT INTO source_notes (source_id, time_ms, text, created_at) VALUES (?, ?, ?, ?)",
+            (source_id, int(time_ms), text, now_iso()),
+        )
+        return self.one(
+            "SELECT id, source_id, time_ms, text, created_at FROM source_notes WHERE id = ?",
+            (cur.lastrowid,),
+        )
+
+    def delete_source_note(self, note_id: int) -> bool:
+        cur = self.conn.execute("DELETE FROM source_notes WHERE id = ?", (int(note_id),))
+        return cur.rowcount > 0
 
     # ---------- attachments (courseware etc.) ----------
     def get_attachment(self, attachment_id: str) -> dict | None:

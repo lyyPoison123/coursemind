@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 // Mirrors the JSON emitted by cm/web.py. The decoder uses .convertFromSnakeCase.
@@ -221,6 +222,48 @@ struct TranscribeResponse: Decodable {
     let truncated: Bool?
 }
 
+struct SourceSegment: Decodable, Identifiable, Hashable {
+    let seq: Int
+    let startMs: Int
+    let endMs: Int
+    let text: String
+    var id: Int { seq }
+}
+
+struct SourceNote: Decodable, Identifiable, Hashable {
+    let id: Int
+    let sourceId: String?
+    let timeMs: Int
+    let text: String
+    let createdAt: String?
+}
+
+struct SourceDetail: Decodable {
+    let id: String
+    let title: String
+    let course: String
+    let date: String
+    let status: String
+    let createdAt: String?
+    let processedAt: String?
+    let segments: [SourceSegment]
+    let notes: [SourceNote]
+    let audioPath: String?
+}
+
+struct SourceDetailResponse: Decodable {
+    let source: SourceDetail
+}
+
+struct SourceNoteResponse: Decodable {
+    let note: SourceNote?
+}
+
+struct SourceNoteDeleteResponse: Decodable {
+    let ok: Bool?
+    let deleted: Bool?
+}
+
 struct AttachSummary: Decodable {
     let id: String
     let filename: String
@@ -281,4 +324,20 @@ struct TranscriptionSetupItem: Identifiable {
     let defaultTitle: String
     let defaultCourse: String
     let defaultDate: String
+}
+
+final class SourceSheetItem: Identifiable, ObservableObject {
+    let id = UUID()
+    @Published var detail: SourceDetail
+    let root: String
+
+    init(detail: SourceDetail, root: String) {
+        self.detail = detail
+        self.root = root
+    }
+
+    var audioURL: URL? {
+        guard let path = detail.audioPath, !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: root).appendingPathComponent(path)
+    }
 }

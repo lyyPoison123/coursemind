@@ -64,6 +64,8 @@ def test_transcribe_to_source_creates_pending_source(monkeypatch, store, cfg, tm
     assert out["duration_sec"] == 24.0
     src = store.get_source("lecture-16")
     assert src["status"] == "pending"
+    assert out["audio_path"] == "recordings/lecture-16.m4a"
+    assert (cfg.recordings_dir / "lecture-16.m4a").exists()
     assert "今天我们讲定积分" in (cfg.inbox / "lecture-16.md").read_text(encoding="utf-8")
 
     with pytest.raises(TranscriptionError):

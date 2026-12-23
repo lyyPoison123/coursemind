@@ -134,6 +134,24 @@ final class APIClient {
         return try await upload("api/import", query: query, data: data, timeout: 120)
     }
 
+    func sourceDetail(id: String) async throws -> SourceDetail {
+        let response: SourceDetailResponse = try await get("api/source", query: [URLQueryItem(name: "id", value: id)])
+        return response.source
+    }
+
+    func addSourceNote(sourceId: String, timeMs: Int, text: String) async throws -> SourceNote? {
+        let response: SourceNoteResponse = try await postJSON("api/source/note", body: [
+            "source_id": sourceId,
+            "time_ms": timeMs,
+            "text": text,
+        ], timeout: 60)
+        return response.note
+    }
+
+    func deleteSourceNote(id: Int) async throws {
+        let _: SourceNoteDeleteResponse = try await postJSON("api/source/note/delete", body: ["id": id], timeout: 60)
+    }
+
     func transcribe(fileURL: URL, title: String, course: String, date: String) async throws -> TranscribeResponse {
         try await postJSON("api/transcribe", body: [
             "path": fileURL.path,

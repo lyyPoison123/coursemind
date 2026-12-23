@@ -12,6 +12,7 @@ Coursemind 是一个本地优先的 macOS 课堂知识库。导入课堂录音�
 
 - **原生 macOS 应用** — SwiftUI 窗口，包含知识卡片、讲次与课件、问知识库三个页签。点开卡片可看正文、证据、相关链接、冲突、问题与附件；不需要浏览器。
 - **录音转文字** — 在原生 app 里点「导入录音」，或运行 `cm transcribe`：本机 Qwen3-ASR（MLX）把课堂录音 / 视频转成带时间戳的逐字稿，并自动进入「待整合」。
+- **随心记** — 打开一节讲次的「逐字稿 / 随心记」：听课堂录音、点击任意逐字稿时间，随时在正在听的位置记下自己的理解、疑问或老师强调的重点。
 - **LLM 编辑知识，而非只做摘要** — 新讲可以更新旧卡片、合并重复概念、建立关系，也可以把学不懂的地方记成「仍待解决」。
 - **证据可核对** — 引用必须能在逐字稿或课件正文中逐字找到；支持时间戳定位（如 `00:01:20`）和幻灯片定位（如 `slide 5`）。
 - **课件参与整合** — 支持 PPTX、PDF、DOCX、TXT、MD 附件。课件既可挂在一讲下，也可以挂在单张卡片上。
@@ -19,7 +20,7 @@ Coursemind 是一个本地优先的 macOS 课堂知识库。导入课堂录音�
 - **本地优先** — 支持 MLX 本地模型、Ollama 和 OpenAI 兼容服务；自带的数据层、Markdown 视图与附件都留在本机。应用不会发送遥测。
 - **离线数学公式** — 卡片正文和问答支持 LaTeX（`$…$`、`$$…$$`、`\(…\)`、`\[…\]`），由随应用打包的 KaTeX 排版。
 
-更多截图：[讲次与课件](docs/screenshots/native-02-sources.png) · [导入录音](docs/screenshots/native-08-transcription-setup.png) · [卡片详情](docs/screenshots/native-03-card-detail.png) · [问知识库](docs/screenshots/native-04-ask.png) · [课件文字](docs/screenshots/native-05-attachment-text.png) · [整合 diff](docs/screenshots/native-06-review-diff.png)
+更多截图：[讲次与课件](docs/screenshots/native-02-sources.png) · [导入录音](docs/screenshots/native-08-transcription-setup.png) · [随心记](docs/screenshots/native-09-shuyinji.png) · [卡片详情](docs/screenshots/native-03-card-detail.png) · [问知识库](docs/screenshots/native-04-ask.png) · [课件文字](docs/screenshots/native-05-attachment-text.png) · [整合 diff](docs/screenshots/native-06-review-diff.png)
 
 ## 快速开始
 
@@ -32,7 +33,7 @@ cd coursemind
 python3 -m venv .venv
 .venv/bin/pip install -e '.[asr]' mlx-lm python-pptx pypdf python-docx
 
-# 模型不随仓库分发：Qwen3-4B-Instruct-2507-4bit 和 Qwen3-ASR-0.6B 下载到 models/ 对应目录
+# 模型不随仓库分发：Qwen3-4B-Instruct-2507-4bit 和 Qwen3-ASR-1.7B 下载到 models/ 对应目录
 # 下载命令见 [使用与设计细节](docs/GUIDE.md)
 ```
 
@@ -157,7 +158,8 @@ bash app/build.sh       # 重新编译 课堂知识库.app
 
 ## 已知限制
 
-- 录音转写使用 Qwen3-ASR 0.6B：时间戳来自约 30 秒的转写分段，尚不支持逐词时间戳和说话人区分；转写期间原生 app 会等待（越长越久）。
+- 录音转写使用 Qwen3-ASR 1.7B（可在 `[asr]` 切回更小的 0.6B）：时间戳来自约 30 秒的转写分段，尚不支持逐词时间戳和说话人区分；转写期间原生 app 会等待（越长越久）。
+- 随心记只保存在本机讲次下（原生 app 内查看 / 删除），**不会**当作课堂原文或证据参与答案；目前仅支持逐字稿内的时间位置，还没有独立的笔记导出或账号同步。
 - 也可以继续手写 / 导入带 `[HH:MM:SS]` 时间戳的逐字稿。
 - 课件只提取文字，不做 OCR：扫描版 PDF 和图片里的内容无法读取。
 - 仍是单用户、单进程原型；没有并发锁和多用户权限，原生 app 里暂不能直接编辑卡片正文。

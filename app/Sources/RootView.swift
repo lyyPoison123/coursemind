@@ -274,6 +274,7 @@ struct RootView: View {
             if let path = LaunchOptions.transcriptionSetupPath {
                 app.presentTranscriptionSetup(for: URL(fileURLWithPath: path))
             }
+            if let id = LaunchOptions.sourceDetailId { await app.openSource(id) }
             scheduleSnapshotIfRequested()
         }
         .sheet(item: $app.noteSheet) { item in
@@ -287,6 +288,9 @@ struct RootView: View {
         }
         .sheet(item: $app.transcriptionSetup) { item in
             TranscriptionSheet(item: item).environmentObject(app)
+        }
+        .sheet(item: $app.sourceSheet) { item in
+            SourceDetailSheet(item: item).environmentObject(app)
         }
     }
 }

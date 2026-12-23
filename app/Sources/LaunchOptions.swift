@@ -17,4 +17,5 @@ enum LaunchOptions {
     static let previewSourceId = value("--preview-source")
     static let askQuestion = value("--ask")
     static let transcriptionSetupPath = value("--transcription-setup")
+    static let sourceDetailId = value("--source-detail")
 }

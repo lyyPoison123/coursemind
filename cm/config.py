@@ -27,7 +27,7 @@ max_attachment_chars = 8000
 
 [asr]
 provider = "qwen3-asr"     # local Qwen3-ASR via mlx-qwen3-asr (Apple Silicon)
-model = "Qwen/Qwen3-ASR-0.6B"
+model = "Qwen/Qwen3-ASR-1.7B"
 language = "Chinese"       # empty string = auto-detect
 '''
 
@@ -40,6 +40,7 @@ class Config:
     sources_dir: Path
     notes_dir: Path
     attachments_dir: Path
+    recordings_dir: Path
     db_path: Path
     provider: str = "ollama"
     model: str = "qwen3:4b"
@@ -52,7 +53,7 @@ class Config:
     max_lecture_chars: int = 14000
     max_attachment_chars: int = 8000
     asr_provider: str = "qwen3-asr"
-    asr_model: str = "Qwen/Qwen3-ASR-0.6B"
+    asr_model: str = "Qwen/Qwen3-ASR-1.7B"
     asr_language: str = "Chinese"
 
     def resolve_model_path(self) -> Path:
@@ -88,6 +89,7 @@ def load_config(path: str | Path | None = None) -> Config:
         sources_dir=root / "sources",
         notes_dir=root / "notes",
         attachments_dir=root / "attachments",
+        recordings_dir=root / "recordings",
         db_path=root / ".cm" / "kb.sqlite",
         provider=str(llm.get("provider", "ollama")).lower(),
         model=str(llm.get("model", "qwen3:4b")),
@@ -100,13 +102,13 @@ def load_config(path: str | Path | None = None) -> Config:
         max_lecture_chars=int(retrieval.get("max_lecture_chars", 14000)),
         max_attachment_chars=int(retrieval.get("max_attachment_chars", 8000)),
         asr_provider=str(asr.get("provider", "qwen3-asr")).lower(),
-        asr_model=str(asr.get("model", "Qwen/Qwen3-ASR-0.6B")),
+        asr_model=str(asr.get("model", "Qwen/Qwen3-ASR-1.7B")),
         asr_language=str(asr.get("language", "Chinese")),
     )
 
 
 def make_dirs(cfg: Config) -> None:
-    for p in (cfg.inbox, cfg.sources_dir, cfg.notes_dir, cfg.attachments_dir, cfg.db_path.parent):
+    for p in (cfg.inbox, cfg.sources_dir, cfg.notes_dir, cfg.attachments_dir, cfg.recordings_dir, cfg.db_path.parent):
         p.mkdir(parents=True, exist_ok=True)
 
 

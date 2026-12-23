@@ -153,6 +153,36 @@ def build_note_detail(app: WebApp, note_id: str) -> dict | None:
         store.close()
 
 
+def _recording_relpath(cfg: Config, source_id: str) -> str | None:
+    """Find the private audio copy saved by cm transcribe, if any."""
+    directory = cfg.recordings_dir
+    if not directory.exists():
+        return None
+    for path in sorted(directory.glob(f"{source_id}.*")):
+        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
+            return cfg.rel(path)
+    return None
+
+
+def build_source_detail(app: WebApp, source_id: str) -> dict | None:
+    store = app.open_store()
+    try:
+        src = store.get_source(source_id)
+        if src is None:
+            return None
+        return {
+            "ok": True,
+            "source": {
+                **src,
+                "segments": store.get_segments(source_id),
+                "notes": store.list_source_notes(source_id),
+                "audio_path": _recording_relpath(app.cfg, source_id),
+            },
+        }
+    finally:
+        store.close()
+
+
 def _preview_item(app: WebApp, source: dict, out) -> dict:
     if out.status == "done":
         return {"status": "done", "source_id": source["id"], "title": source["title"],
@@ -294,6 +324,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_attachment_raw((qs.get("id") or [""])[0], download=bool(qs.get("download")))
             if path == "/api/attachment":
                 return self._attachment_blocks((qs.get("id") or [""])[0])
+            if path == "/api/source":
+                d = build_source_detail(self.app, (qs.get("id") or [""])[0])
+                if d is None:
+                    return self._json({"ok": False, "error": "找不到讲次"}, 404)
+                return self._json(d)
             if path == "/api/health":
                 return self._json({"ok": True})
             return self._json({"ok": False, "error": "not found"}, 404)
@@ -361,6 +396,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._api_import(qs)
             if path == "/api/transcribe":
                 return self._api_transcribe()
+            if path == "/api/source/note":
+                return self._api_source_note()
+            if path == "/api/source/note/delete":
+                return self._api_source_note_delete()
             if path == "/api/sync/preview":
                 return self._api_sync_preview()
             if path == "/api/sync/apply":
@@ -497,6 +536,49 @@ class Handler(BaseHTTPRequestHandler):
             except (TranscriptionError, SourceError, OSError) as e:
                 return self._json({"ok": False, "error": str(e)}, 400)
             return self._json({"ok": True, **out})
+        finally:
+            store.close()
+
+    def _api_source_note(self):
+        """Add a 随心记 note anchored to a time on a lecture recording."""
+        app = self.app
+        try:
+            body = self._read_json()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        source_id = str(body.get("source_id") or "").strip()
+        text = str(body.get("text") or "").strip()
+        if not source_id or not text:
+            return self._json({"ok": False, "error": "缺少讲次或随心记内容"}, 400)
+        if len(text) > 4000:
+            return self._json({"ok": False, "error": "随心记太长（最多 4000 字）"}, 400)
+        try:
+            time_ms = max(0, int(round(float(body.get("time_ms") or 0))))
+        except (TypeError, ValueError):
+            return self._json({"ok": False, "error": "无效的时间位置"}, 400)
+        store = app.open_store()
+        try:
+            if store.get_source(source_id) is None:
+                return self._json({"ok": False, "error": f"找不到讲次 {source_id}"}, 404)
+            note = store.add_source_note(source_id, time_ms, text)
+            return self._json({"ok": True, "note": note})
+        finally:
+            store.close()
+
+    def _api_source_note_delete(self):
+        app = self.app
+        try:
+            body = self._read_json()
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        try:
+            note_id = int(body.get("id"))
+        except (TypeError, ValueError):
+            return self._json({"ok": False, "error": "缺少随心记 id"}, 400)
+        store = app.open_store()
+        try:
+            deleted = store.delete_source_note(note_id)
+            return self._json({"ok": True, "deleted": deleted})
         finally:
             store.close()
 

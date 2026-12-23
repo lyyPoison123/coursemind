@@ -42,11 +42,16 @@ public issue.
 - Recording import (`cm transcribe` / `POST /api/transcribe`) runs Qwen3-ASR
   locally through MLX. The native app sends the **path** of the file you picked
   with NSOpenPanel to the loopback service (not the audio bytes); the endpoint
-  requires the same Host/Origin/JSON guards and a known media extension. The
-  original recording is not copied into the knowledge base — only its
-  generated timestamped transcript is stored in `inbox/` and `sources/`. Audio
-  decoding invokes local ffmpeg (or macOS afconvert); a malformed media file
-  could crash the decoder, so use recordings you trust.
+  requires the same Host/Origin/JSON guards and a known media extension. It
+  stores a local copy under `recordings/` (git-ignored) for playback, plus the
+  timestamped transcript in `inbox/` and `sources/`. Audio decoding invokes
+  local ffmpeg (or macOS afconvert); a malformed media file could crash the
+  decoder, so use recordings you trust.
+- `随心记` notes live in the local `source_notes` table (source id, time, text)
+  and are returned only by the local source-detail API. They are your personal
+  annotations, not lecture evidence: the Curator does not read them, they do
+  not enter segment text, and they are not added to Markdown evidence. Treat
+  them as private notes when sharing a database or backup.
 - Generated/local state (`.cm/`, `demo/.cm/`, `demo/notes/`, `demo/sources/`,
   `demo/attachments/`, `.venv/`, `models/`, `.build/`, `*.app/`, `.env`) is
   git-ignored. The built app's Info.plist contains a machine-specific project

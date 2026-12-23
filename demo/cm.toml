@@ -17,5 +17,5 @@ max_attachment_chars = 8000
 
 [asr]
 provider = "qwen3-asr"
-model = "../models/Qwen3-ASR-0.6B"
+model = "../models/Qwen3-ASR-1.7B"
 language = "Chinese"

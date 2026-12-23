@@ -24,17 +24,17 @@
   .venv/bin/pip install -e '.[asr]'
   ```
   如果环境里没有 ffmpeg，macOS 自带的 `afconvert` 仍可处理常见的 M4A / MP3 / WAV。
-- 模型不随仓库分发。默认配置用 `Qwen/Qwen3-ASR-0.6B`（约 1.9 GB，Apache-2.0）；demo 配置指向 `models/Qwen3-ASR-0.6B`。可提前下载到本地：
+- 模型不随仓库分发。默认配置用 `Qwen/Qwen3-ASR-1.7B`（约 4.7 GB，Apache-2.0）；demo 配置指向 `models/Qwen3-ASR-1.7B`。可提前下载到本地：
 
   ```bash
   HF_ENDPOINT=https://hf-mirror.com HF_HOME="$PWD/.hf_home" HF_HUB_DISABLE_XET=1 \
   .venv/bin/python - <<'PY'
   from huggingface_hub import snapshot_download
-  snapshot_download("Qwen/Qwen3-ASR-0.6B", local_dir="models/Qwen3-ASR-0.6B")
+  snapshot_download("Qwen/Qwen3-ASR-1.7B", local_dir="models/Qwen3-ASR-1.7B")
   PY
   ```
 
-  若直接使用 Hugging Face 模型名，第一次转写会自动下载。模型稍大，0.6B 的 4-bit 量化版本可省内存，但本版未做默认配置。
+  若直接使用 Hugging Face 模型名，第一次转写会自动下载。需要更小、更快时可在 `[asr] model` 切回 `Qwen/Qwen3-ASR-0.6B`（约 1.9 GB）；默认用 1.7B 以换取更稳的中文识别。
 
 - 时间戳：Qwen3-ASR 会在低能量处把长录音切成约 30 秒的 chunk，每条 `[HH:MM:SS]` 记录这一段的开始时间，逐字稿直接进入现有证据定位流程。没有启用逐词 forced-aligner，也还没有说话人分离（上游可接 pyannote，但需要额外的模型授权和 HF token）。
 - 转写全程在本机进行，不走网络（首次拉模型除外）。原生 app 把用 NSOpenPanel 选中的**本地文件路径**发给回环服务 `/api/transcribe`；该接口也有 Host / Origin / JSON Content-Type 防护，只接受已知的媒体扩展名。转写在浏览器调试界面没有按钮。
@@ -44,11 +44,30 @@
 ```toml
 [asr]
 provider = "qwen3-asr"
-model = "../models/Qwen3-ASR-0.6B"   # 相对于 cm.toml 所在目录；也可写 HF 模型名
+model = "../models/Qwen3-ASR-1.7B"   # 相对于 cm.toml 所在目录；也可写 HF 模型名
 language = "Chinese"                  # 留空 / "auto" = 自动识别
 ```
 
-不带 `[asr]` 的旧配置也能用：默认 `provider=qwen3-asr`、`model=Qwen/Qwen3-ASR-0.6B`、`language=Chinese`。
+不带 `[asr]` 的旧配置也能用：默认 `provider=qwen3-asr`、`model=Qwen/Qwen3-ASR-1.7B`、`language=Chinese`。
+
+## 随心记（录音时间轴笔记）
+
+在原生 app 的「讲次与课件」里，每张讲次卡都有 **逐字稿 / 随心记**。打开后可以：
+
+- 播放 / 暂停保存下来的课堂录音，拖动进度条或点击任意逐字稿时间戳定位；
+- 写下自己的理解、疑问或老师补充，点「记下」；
+- 如果已经输入了文字，会以开始输入时的播放位置作为锚点；也可以点逐字稿时间戳锁定到那一行；
+- 每条随心记显示 `[HH:MM:SS]`，点时间可回到录音对应位置，支持删除。
+
+录音在 `cm transcribe` 成功后会复制到 `recordings/<source_id>.<ext>`（已 git-ignore，只留本机）。原生 app 用 `AVPlayer` 播放；没有录音的 .md 讲次仍然可以点时间戳添加随心记。
+
+**随心记不是课堂原文**：它存在 SQLite 的 `source_notes` 表（`id, source_id, time_ms, text, created_at`），不进入 `segments`、不计入证据，也不会被 Curator 当作逐字稿引文。API：
+
+- `GET /api/source?id=<source_id>` — 讲次详情：逐字稿 segments、随心记 notes、`audio_path`
+- `POST /api/source/note` — JSON `{source_id,time_ms,text}` 添加
+- `POST /api/source/note/delete` — JSON `{id}` 删除
+
+这三个接口都在本地回环服务上，沿用 Host / Origin / Content-Type 保护。
 
 ---
 
@@ -199,7 +218,7 @@ max_attachment_chars = 8000
 
 [asr]
 provider = "qwen3-asr"
-model = "../models/Qwen3-ASR-0.6B"
+model = "../models/Qwen3-ASR-1.7B"
 language = "Chinese"
 ```
 
@@ -228,7 +247,7 @@ LLM 只在 `sync` / `ask` 时启动；录音转写模型只在 `transcribe`（�
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e '.[asr]' pytest mlx-lm python-pptx pypdf python-docx
-# 已下载：models/Qwen3-4B-Instruct-2507-4bit（约 2.1 GB）和 models/Qwen3-ASR-0.6B（约 1.9 GB）
+# 已下载：models/Qwen3-4B-Instruct-2507-4bit（约 2.1 GB）和 models/Qwen3-ASR-1.7B（约 4.7 GB）
 ```
 
 重新下载模型（走 hf-mirror；HF_HOME 设到 workspace 里避免写 ~/.cache）：
@@ -295,7 +314,7 @@ app/
 scripts/
   reset_demo.py
   make_demo_slides.py
-tests/           27 个 pytest（含附件 / 录音转写 / 迁移 / 引用纠正 / Web API / 安全边界）
+tests/           28 个 pytest（含附件 / 录音转写 / 随心记 / 迁移 / 引用纠正 / Web API / 安全边界）
 demo/            demo 知识库 + inbox 讲次 + courseware 模拟课件
 docs/demo/       实跑日志
 docs/screenshots/ 原生界面 + 旧浏览器调试界面的截图
@@ -304,7 +323,7 @@ docs/screenshots/ 原生界面 + 旧浏览器调试界面的截图
 运行测试：
 
 ```bash
-.venv/bin/python -m pytest -q   # 27 passed
+.venv/bin/python -m pytest -q   # 28 passed
 ```
 
 测试覆盖：解析、引文定位、view 生成、preview 不落地、校验失败回滚、版本冲突、证据必填、merge + alias + undo、Curator 工具回路、Assistant 工具回路、课件提取（PPTX/PDF）、附件证据校验、source_id→附件自动改路由、引用纠正、旧 evidence schema 迁移、本地 Web API（state / note / attach / attachment）。

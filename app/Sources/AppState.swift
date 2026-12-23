@@ -26,6 +26,7 @@ final class AppState: ObservableObject {
     @Published var preview: PreviewItem?
     @Published var attachmentSheet: AttachmentSheetItem?
     @Published var transcriptionSetup: TranscriptionSetupItem?
+    @Published var sourceSheet: SourceSheetItem?
     @Published var chat: [ChatMessage] = []
     @Published var isAsking = false
 
@@ -111,6 +112,47 @@ final class AppState: ObservableObject {
             )
         } catch {
             showToast(error.localizedDescription, error: true)
+        }
+    }
+
+    // MARK: source transcript / 随心记
+
+    func openSource(_ id: String) async {
+        do {
+            let detail = try await api.sourceDetail(id: id)
+            sourceSheet = SourceSheetItem(detail: detail, root: state?.root ?? "")
+        } catch {
+            showToast(error.localizedDescription, error: true)
+        }
+    }
+
+    func closeSourceSheet() { sourceSheet = nil }
+
+    func addSourceNote(sourceId: String, timeMs: Int, text: String) async -> Bool {
+        do {
+            _ = try await api.addSourceNote(sourceId: sourceId, timeMs: timeMs, text: text)
+            if let sheet = sourceSheet, sheet.detail.id == sourceId {
+                sheet.detail = try await api.sourceDetail(id: sourceId)
+            }
+            await refresh()
+            return true
+        } catch {
+            showToast("随心记保存失败：\(error.localizedDescription)", error: true)
+            return false
+        }
+    }
+
+    func deleteSourceNote(noteId: Int, sourceId: String) async -> Bool {
+        do {
+            try await api.deleteSourceNote(id: noteId)
+            if let sheet = sourceSheet, sheet.detail.id == sourceId {
+                sheet.detail = try await api.sourceDetail(id: sourceId)
+            }
+            await refresh()
+            return true
+        } catch {
+            showToast("删除失败：\(error.localizedDescription)", error: true)
+            return false
         }
     }
 

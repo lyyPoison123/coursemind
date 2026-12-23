@@ -193,7 +193,7 @@ def _lines_from_chunks(chunks: list[dict[str, Any]] | None, fallback_text: str) 
 def transcribe_audio(
     audio_path: str | Path,
     *,
-    model: str = "Qwen/Qwen3-ASR-0.6B",
+    model: str = "Qwen/Qwen3-ASR-1.7B",
     language: str | None = "Chinese",
     on_progress: Callable[[dict], None] | None = None,
 ) -> Transcription:
@@ -248,7 +248,7 @@ def transcribe_audio(
 
 def resolve_asr_model(cfg: "Config", model: str | None = None) -> str:
     """Turn a config path into an absolute path; keep Hub ids as-is."""
-    raw = (model or getattr(cfg, "asr_model", "") or "Qwen/Qwen3-ASR-0.6B").strip()
+    raw = (model or getattr(cfg, "asr_model", "") or "Qwen/Qwen3-ASR-1.7B").strip()
     p = Path(raw).expanduser()
     if not p.is_absolute():
         candidate = (cfg.root / p).resolve()
@@ -309,6 +309,18 @@ def transcribe_to_source(
         # The unique id should make this rare; still never overwrite a transcript.
         raise TranscriptionError(f"inbox 里已经有同名文件：{dest}")
     dest.write_text(md, encoding="utf-8")
+
+    # Keep a private copy of the recording so the app can play it back and
+    # anchor 随心记 notes to its timeline. It is local data (git-ignored).
+    audio_rel: str | None = None
+    try:
+        cfg.recordings_dir.mkdir(parents=True, exist_ok=True)
+        audio_dest = cfg.recordings_dir / f"{sid}{p.suffix.lower()}"
+        if p.resolve() != audio_dest.resolve():
+            shutil.copyfile(p, audio_dest)
+        audio_rel = cfg.rel(audio_dest)
+    except OSError:
+        audio_rel = None
     try:
         imported_id, status = import_source_file(store, cfg, dest)
     except (SourceError, OSError):
@@ -331,6 +343,7 @@ def transcribe_to_source(
         "duration_sec": tr.duration_sec,
         "model": chosen_model,
         "transcript_path": cfg.rel(dest),
+        "audio_path": audio_rel,
         "line_count": len(tr.lines),
         "truncated": tr.truncated,
     }
